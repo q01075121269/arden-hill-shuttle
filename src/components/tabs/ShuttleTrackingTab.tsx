@@ -13,6 +13,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Language } from "@/types";
+import { getLiveTripStatusAction } from "@/app/actions/driver";
+import { subscribeRealtimeSync } from "@/lib/realtime-broadcast";
 
 interface ShuttleTrackingTabProps {
   lang: Language;
@@ -131,26 +133,58 @@ export function ShuttleTrackingTab({ lang }: ShuttleTrackingTabProps) {
   const [lastRefreshedTime, setLastRefreshedTime] = useState<string>(
     isKr ? "방금 전 갱신" : "刚刚更新"
   );
+  const [driverReportText, setDriverReportText] = useState<string | null>(null);
 
-  // 실시간 15초 주기 시뮬레이션
+  // 기사앱 실시간 운행 상태 불러오기 함수
+  const syncLiveTrip = async () => {
+    try {
+      const res = await getLiveTripStatusAction();
+      if (res.success && res.data) {
+        const live = res.data;
+        setDriverReportText(live.statusText);
+
+        // 단계 매핑
+        let stageId = 0;
+        if (live.stage === "DEPART_RESORT" || live.stage === "DEPART_AIRPORT") stageId = 1;
+        if (live.stage === "ARRIVE_EMART") stageId = 2;
+        if (live.stage === "ARRIVE_AIRPORT" || live.stage === "ARRIVE_RESORT") stageId = 3;
+
+        setVehicles((prev) =>
+          prev.map((v) =>
+            v.id === "VH-1"
+              ? { ...v, currentStageId: stageId }
+              : v
+          )
+        );
+        setLastRefreshedTime(
+          new Date().toLocaleTimeString(isKr ? "ko-KR" : "zh-CN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        );
+      }
+    } catch (e) {
+      // fallback
+    }
+  };
+
+  // 마운트 시 초기 상태 조회 및 실시간 브로드캐스트 리스너 장착
   useEffect(() => {
-    const timer = setInterval(() => {
-      setVehicles((prev) =>
-        prev.map((v) => ({
-          ...v,
-          currentStageId: (v.currentStageId + 1) % STEPPER_STAGES.length,
-        }))
-      );
-      setLastRefreshedTime(
-        new Date().toLocaleTimeString(isKr ? "ko-KR" : "zh-CN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        })
-      );
-    }, 15000);
+    syncLiveTrip();
 
-    return () => clearInterval(timer);
+    const unsubscribe = subscribeRealtimeSync((payload) => {
+      if (payload.type === "TRIP_STATUS_UPDATED") {
+        syncLiveTrip();
+      }
+    });
+
+    const timer = setInterval(syncLiveTrip, 5000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [isKr]);
 
   const activeVehicle =
@@ -177,6 +211,18 @@ export function ShuttleTrackingTab({ lang }: ShuttleTrackingTabProps) {
           <span>{lastRefreshedTime}</span>
         </div>
       </div>
+
+      {/* 기사 실시간 보고 상태 배너 */}
+      {driverReportText && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between text-xs sm:text-sm">
+          <div className="flex items-center gap-2 font-black text-emerald-900 dark:text-emerald-200 truncate">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping shrink-0" />
+            <span className="whitespace-nowrap">{isKr ? "기사 실시간 운행 상태" : "司机实时运行通报"}:</span>
+            <span className="font-extrabold text-emerald-700 dark:text-emerald-300 truncate">{driverReportText}</span>
+          </div>
+          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0 ml-2">실시간 연동중</span>
+        </div>
+      )}
 
       {/* 차량 선택 대형 버튼 (2분할 대칭) */}
       <div className="grid grid-cols-2 gap-2 w-full">

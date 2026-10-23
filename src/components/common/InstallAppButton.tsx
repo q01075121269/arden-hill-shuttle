@@ -35,10 +35,11 @@ export function InstallAppButton({
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className={`p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 squishy-btn shrink-0 ${className}`}
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 squishy-btn shrink-0 ${className}`}
           title="스마트폰 홈 화면에 앱 설치하기"
         >
-          <Smartphone className="h-4 w-4" />
+          <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-[11px] font-black whitespace-nowrap">앱설치</span>
         </button>
       )}
 

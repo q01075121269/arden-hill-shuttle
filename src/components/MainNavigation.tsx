@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Clock, MapPin, ReceiptText } from "lucide-react";
+import { Clock, MapPin, FileText } from "lucide-react";
 import { Language } from "@/types";
 import { I18N } from "@/lib/constants";
 
@@ -29,8 +29,8 @@ export function MainNavigation({ activeTab, onTabChange, lang }: MainNavigationP
     },
     {
       id: "history" as TabType,
-      label: t.tabs.history, // 요금 검색
-      icon: ReceiptText,
+      label: t.tabs.history, // 이용 내역
+      icon: FileText,
     },
   ];
 

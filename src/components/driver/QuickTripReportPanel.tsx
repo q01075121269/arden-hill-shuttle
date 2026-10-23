@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { updateShuttleTripStatusAction, TripStage } from "@/app/actions/driver";
 import { ShuttleDirection } from "@/components/driver/TripControlPanel";
+import { broadcastRealtimeSync } from "@/lib/realtime-broadcast";
 
 interface QuickTripReportPanelProps {
   vehicleNumber: string;
@@ -99,9 +100,11 @@ export function QuickTripReportPanel({
         vehicleNumber,
         isEmergencyAlert: false,
         direction,
+        driverName,
       });
       if (res.success) {
         onStatusUpdated(res.data.statusText);
+        broadcastRealtimeSync("TRIP_STATUS_UPDATED", "driver", res.data);
       }
     });
   };

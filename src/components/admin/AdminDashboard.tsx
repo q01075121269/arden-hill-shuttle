@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   LayoutDashboard,
   CalendarCheck2,
-  CreditCard,
+  Users,
   SlidersHorizontal,
   Building,
   Megaphone,
@@ -93,9 +93,9 @@ function AdminDashboardContent() {
     },
     {
       id: "customers",
-      labelKr: "고객 관리 및 수납 장부",
-      labelCn: "客户管理与财务账簿",
-      icon: CreditCard,
+      labelKr: "고객관리",
+      labelCn: "客户管理",
+      icon: Users,
     },
     {
       id: "master",
@@ -268,7 +268,7 @@ function AdminDashboardContent() {
           />
         )}
 
-        {/* [탭 3: 고객 관리 및 수납 장부] */}
+        {/* [탭 3: 고객관리] */}
         {activeTab === "customers" && <CustomerSettlementHub lang={lang} />}
 
         {/* [탭 4: 기본 정책 및 마스터 관리] */}

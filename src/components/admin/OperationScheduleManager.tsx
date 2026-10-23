@@ -48,6 +48,10 @@ import {
 import { DailyLogPrint } from "@/components/admin/DailyLogPrint";
 import { exportElementToImage } from "@/lib/export-utils";
 import { AppInstallQrModal } from "@/components/admin/AppInstallQrModal";
+import {
+  broadcastRealtimeSync,
+  subscribeRealtimeSync,
+} from "@/lib/realtime-broadcast";
 
 interface OperationScheduleManagerProps {
   lang: Language;
@@ -60,8 +64,9 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
   const [subTab, setSubTab] = useState<SubTab>("daily");
   const [isPending, startTransition] = useTransition();
 
-  // 1. 날짜 상태 (기본값: 오늘 2026-10-09)
-  const [selectedDate, setSelectedDate] = useState<string>("2026-10-09");
+  // 1. 날짜 상태 (기본값: 오늘 날짜 YYYY-MM-DD 자동 바인딩)
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // 이미지 저장용 Refs 및 로딩 상태
@@ -171,6 +176,26 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
   useEffect(() => {
     loadDailyData(selectedDate);
     loadMonthlySchedule();
+
+    // 고객앱 또는 기사앱에서 데이터 변경 시 0초 즉각 자동 새로고침
+    const unsubscribe = subscribeRealtimeSync((payload) => {
+      if (
+        payload.type === "RESERVATION_MUTATED" ||
+        payload.type === "BOARDING_STATUS_CHANGED"
+      ) {
+        loadDailyData(selectedDate);
+      }
+    });
+
+    // 4초 간격 백그라운드 자동 동기화 폴링 (동일 데이터 보장)
+    const pollTimer = setInterval(() => {
+      loadDailyData(selectedDate);
+    }, 4000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(pollTimer);
+    };
   }, [selectedDate]);
 
   // 피드백 타이머
@@ -262,10 +287,12 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
       if (res.success) {
         setDailyData(res.data.daily);
         setIsReservationModalOpen(false);
+        // 기사앱 및 고객앱으로 0초 실시간 브로드캐스트 전파
+        broadcastRealtimeSync("RESERVATION_MUTATED", "admin", res.data.reservation);
         setFeedback({
           type: "success",
           text: isKr
-            ? `${reservationForm.passengerName} 님의 예약이 저장되고 탄력 배차가 자동 갱신되었습니다.`
+            ? `${reservationForm.passengerName} 님의 예약이 저장되고 기사 및 고객앱에 실시간 동기화되었습니다.`
             : "预订已更新并同步弹性排班。",
         });
       } else {
@@ -282,10 +309,15 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
       const res = await deleteReservationByAdminAction(deleteTargetReservation.id, selectedDate);
       if (res.success) {
         setDailyData(res.data.daily);
+        // 기사앱 및 고객앱으로 0초 실시간 브로드캐스트 전파
+        broadcastRealtimeSync("RESERVATION_MUTATED", "admin", {
+          id: deleteTargetReservation.id,
+          deleted: true,
+        });
         setFeedback({
           type: "success",
           text: isKr
-            ? `${deleteTargetReservation.passengerName} 님의 예약이 취소(소프트 딜리트)되었습니다.`
+            ? `${deleteTargetReservation.passengerName} 님의 예약이 취소(소프트 딜리트)되어 전 시스템에 반영되었습니다.`
             : "预订已取消并记录审计日志。",
         });
       } else {
@@ -303,9 +335,11 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
         if (res.data.daily) {
           setDailyData(res.data.daily);
         }
+        // 기사앱 및 고객앱으로 0초 실시간 브로드캐스트 전파
+        broadcastRealtimeSync("BOARDING_STATUS_CHANGED", "admin", { id: reservationId });
         setFeedback({
           type: "success",
-          text: isKr ? "탑승 승차 상태가 성공적으로 변경되었습니다." : "乘车状态已更新。",
+          text: isKr ? "탑승 승차 상태가 성공적으로 변경되어 실시간 동기화되었습니다." : "乘车状态已更新。",
         });
       } else {
         setFeedback({
@@ -866,7 +900,6 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
                                   <th className="py-2 px-3">{isKr ? "연락처" : "电话"}</th>
                                   <th className="py-2 px-3 text-center">{isKr ? "인원" : "人数"}</th>
                                   <th className="py-2 px-3">{isKr ? "하차 희망지" : "下车地点"}</th>
-                                  <th className="py-2 px-3 text-center">{isKr ? "수납 상태" : "支付"}</th>
                                   <th className="py-2 px-3 text-center">{isKr ? "원터치 승차 버튼" : "登车操作"}</th>
                                   <th className="py-2 px-3 text-right">{isKr ? "관리 액션" : "操作"}</th>
                                 </tr>
@@ -901,17 +934,6 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
                                       </td>
                                       <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
                                         {res.dropoffLocation}
-                                      </td>
-                                      <td className="py-2.5 px-3 text-center">
-                                        <span
-                                          className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
-                                            res.paymentStatus === "paid"
-                                              ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
-                                              : "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300"
-                                          }`}
-                                        >
-                                          {res.paymentStatus === "paid" ? "완납" : "미납"}
-                                        </span>
                                       </td>
                                       <td className="py-2.5 px-3 text-center">
                                         {/* 원터치 [승차 완료 / 승차] 토글 버튼 */}
@@ -1124,7 +1146,6 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
                                   <th className="py-2 px-3">{isKr ? "연락처" : "电话"}</th>
                                   <th className="py-2 px-3 text-center">{isKr ? "인원" : "人数"}</th>
                                   <th className="py-2 px-3">{isKr ? "하차 희망지(동수)" : "下车地点"}</th>
-                                  <th className="py-2 px-3 text-center">{isKr ? "수납 상태" : "支付"}</th>
                                   <th className="py-2 px-3 text-center">{isKr ? "원터치 승차 버튼" : "登车操作"}</th>
                                   <th className="py-2 px-3 text-right">{isKr ? "관리 액션" : "操作"}</th>
                                 </tr>
@@ -1159,17 +1180,6 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
                                       </td>
                                       <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
                                         {res.dropoffLocation}
-                                      </td>
-                                      <td className="py-2.5 px-3 text-center">
-                                        <span
-                                          className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
-                                            res.paymentStatus === "paid"
-                                              ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
-                                              : "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300"
-                                          }`}
-                                        >
-                                          {res.paymentStatus === "paid" ? "완납" : "미납"}
-                                        </span>
                                       </td>
                                       <td className="py-2.5 px-3 text-center">
                                         {/* 원터치 [승차 완료 / 승차] 토글 버튼 */}
@@ -1466,38 +1476,21 @@ export function OperationScheduleManager({ lang }: OperationScheduleManagerProps
                 </span>
               </div>
 
-              {/* 수납 상태 & 승차 상태 */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {isKr ? "수납 상태" : "支付状态"}
-                  </label>
-                  <select
-                    value={reservationForm.paymentStatus}
-                    onChange={(e) =>
-                      setReservationForm((prev) => ({ ...prev, paymentStatus: e.target.value as any }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
-                  >
-                    <option value="unpaid">{isKr ? "미납" : "未支付"}</option>
-                    <option value="paid">{isKr ? "완납" : "已支付"}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {isKr ? "승차 체크" : "登车状态"}
-                  </label>
-                  <select
-                    value={reservationForm.boardedStatus}
-                    onChange={(e) =>
-                      setReservationForm((prev) => ({ ...prev, boardedStatus: e.target.value as any }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
-                  >
-                    <option value="waiting">{isKr ? "대기 중" : "等待"}</option>
-                    <option value="boarded">{isKr ? "승차 완료" : "已登车"}</option>
-                  </select>
-                </div>
+              {/* 승차 상태 체크 */}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isKr ? "승차 체크" : "登车状态"}
+                </label>
+                <select
+                  value={reservationForm.boardedStatus}
+                  onChange={(e) =>
+                    setReservationForm((prev) => ({ ...prev, boardedStatus: e.target.value as any }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                >
+                  <option value="waiting">{isKr ? "대기 중" : "等待"}</option>
+                  <option value="boarded">{isKr ? "승차 완료" : "已登车"}</option>
+                </select>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">

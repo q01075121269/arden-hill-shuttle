@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Language } from "@/types";
 import { publishEmergencyNoticeAction } from "@/app/actions/admin-overview";
+import { broadcastRealtimeSync } from "@/lib/realtime-broadcast";
 
 interface NoticePublisherModalProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export function NoticePublisherModal({
       });
 
       if (res.success) {
+        broadcastRealtimeSync("NOTICE_PUBLISHED", "admin", res.data);
         setFeedback({ type: "success", text: res.message || "공지가 성공적으로 발행되었습니다." });
         setTimeout(() => {
           onClose();

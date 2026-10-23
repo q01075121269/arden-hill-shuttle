@@ -2,6 +2,14 @@
 
 import { z } from "zod";
 import { AuditLogItem } from "./admin-master";
+import {
+  getReservationsByDate,
+  addUnifiedReservation,
+  updateUnifiedReservation,
+  deleteUnifiedReservation,
+  toggleUnifiedBoarded,
+  getUnifiedReservations,
+} from "@/lib/unified-store";
 
 export type AdminActionResult<T = unknown> =
   | { success: true; data: T; message?: string }
@@ -324,13 +332,11 @@ let GLOBAL_OPERATIONS_AUDIT: AuditLogItem[] = [];
 export async function getDailyOperationDataAction(
   targetDate: string
 ): Promise<AdminActionResult<DailyOperationData>> {
-  const dateStr = targetDate || "2026-10-09";
+  const dateStr = targetDate || new Date().toISOString().slice(0, 10);
   const stopoverName = GLOBAL_ALTERNATIVE_ROUTES[dateStr] || "이마트 (정상 운행)";
 
-  // 당일 활성 예약 목록 필터링
-  const dayReservations = GLOBAL_OPERATIONS_RESERVATIONS.filter(
-    (r) => r.date === dateStr && r.isActive
-  );
+  // 통합 저장소에서 당일 활성 예약 목록 조회 (고객앱, 기사앱, 관리자앱 실시간 연동)
+  const dayReservations = getReservationsByDate(dateStr);
 
   const roundsConfig = initDailyRoundsConfigIfEmpty(dateStr);
 
@@ -458,13 +464,7 @@ export async function upsertReservationByAdminAction(
 
   if (parsed.data.id) {
     // 수정
-    const index = GLOBAL_OPERATIONS_RESERVATIONS.findIndex((r) => r.id === parsed.data.id);
-    if (index === -1) {
-      return { success: false, error: "수정할 예약을 찾을 수 없습니다." };
-    }
-    previousData = { ...GLOBAL_OPERATIONS_RESERVATIONS[index] };
-    saved = {
-      ...GLOBAL_OPERATIONS_RESERVATIONS[index],
+    const updated = updateUnifiedReservation(parsed.data.id, {
       pickupLocation: parsed.data.pickupLocation,
       dropoffLocation: parsed.data.dropoffLocation,
       passengerName: parsed.data.passengerName,
@@ -474,13 +474,15 @@ export async function upsertReservationByAdminAction(
       boardedStatus: parsed.data.boardedStatus,
       notes: parsed.data.notes,
       isActive: parsed.data.isActive ?? true,
-      updatedAt: now,
-    };
-    GLOBAL_OPERATIONS_RESERVATIONS[index] = saved;
+    });
+    if (!updated) {
+      return { success: false, error: "수정할 예약을 찾을 수 없습니다." };
+    }
+    saved = updated;
   } else {
     // 신규 수기 등록
     const newId = `RSV-ADM-${Date.now().toString(36).toUpperCase()}`;
-    saved = {
+    saved = addUnifiedReservation({
       id: newId,
       date: parsed.data.date,
       direction: parsed.data.direction,
@@ -497,8 +499,7 @@ export async function upsertReservationByAdminAction(
       isActive: true,
       createdAt: now,
       updatedAt: now,
-    };
-    GLOBAL_OPERATIONS_RESERVATIONS.push(saved);
+    });
   }
 
   // 감사 로그 기록
@@ -538,14 +539,10 @@ export async function deleteReservationByAdminAction(
   reservationId: string,
   targetDate: string
 ): Promise<AdminActionResult<{ daily: DailyOperationData }>> {
-  const index = GLOBAL_OPERATIONS_RESERVATIONS.findIndex((r) => r.id === reservationId);
-  if (index === -1) {
+  const success = deleteUnifiedReservation(reservationId);
+  if (!success) {
     return { success: false, error: "삭제할 예약 정보를 찾을 수 없습니다." };
   }
-
-  const previousData = { ...GLOBAL_OPERATIONS_RESERVATIONS[index] };
-  GLOBAL_OPERATIONS_RESERVATIONS[index].isActive = false;
-  GLOBAL_OPERATIONS_RESERVATIONS[index].updatedAt = new Date().toISOString();
 
   // 감사 로그 기록
   const auditLog: AuditLogItem = {
@@ -554,15 +551,15 @@ export async function deleteReservationByAdminAction(
     entity: "drivers" as any,
     entityId: reservationId,
     actor: "Admin-Operations",
-    previousData,
+    previousData: { id: reservationId },
     newData: { isActive: false, reason: "관리자 직권 예약 취소 (소프트 딜리트)" },
     timestamp: new Date().toISOString(),
   };
   GLOBAL_OPERATIONS_AUDIT.unshift(auditLog);
 
-  console.log(`[audit_logs] 관리자 직권 예약 소프트 딜리트: ${previousData.passengerName} (${previousData.id})`);
+  console.log(`[audit_logs] 관리자 직권 예약 소프트 딜리트: (${reservationId})`);
 
-  const dailyResult = await getDailyOperationDataAction(targetDate || previousData.date);
+  const dailyResult = await getDailyOperationDataAction(targetDate);
   if (!dailyResult.success) {
     return { success: false, error: dailyResult.error };
   }
@@ -572,7 +569,7 @@ export async function deleteReservationByAdminAction(
     data: {
       daily: dailyResult.data,
     },
-    message: `예약(${previousData.passengerName} 님)이 비활성화(취소)되었습니다.`,
+    message: `예약이 성공적으로 취소(삭제)되어 기사 및 고객 앱에 실시간 반영되었습니다.`,
   };
 }
 
@@ -586,25 +583,21 @@ export async function toggleReservationBoardedAction(
     return { success: false, error: "예약 ID가 누락되었습니다." };
   }
 
-  const target = GLOBAL_OPERATIONS_RESERVATIONS.find((r) => r.id === reservationId);
-  if (!target) {
+  const { boardedStatus, item } = toggleUnifiedBoarded(reservationId);
+  if (!item) {
     return { success: false, error: "해당 예약을 찾을 수 없습니다." };
   }
 
-  const nextStatus: "boarded" | "waiting" = target.boardedStatus === "boarded" ? "waiting" : "boarded";
-  target.boardedStatus = nextStatus;
-  target.updatedAt = new Date().toISOString();
-
-  const dailyResult = await getDailyOperationDataAction(target.date);
+  const dailyResult = await getDailyOperationDataAction(item.date);
 
   return {
     success: true,
     data: {
       reservationId,
-      nextStatus,
+      nextStatus: boardedStatus,
       daily: dailyResult.success ? dailyResult.data : undefined,
     },
-    message: `${target.passengerName} 님의 상태가 [${nextStatus === "boarded" ? "승차 완료" : "대기"}]로 변경되었습니다.`,
+    message: `${item.passengerName} 님의 상태가 [${boardedStatus === "boarded" ? "승차 완료" : "대기"}]로 변경되었습니다.`,
   };
 }
 

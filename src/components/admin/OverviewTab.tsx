@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   TrendingUp,
-  CreditCard,
   Store,
   ChevronLeft,
   ChevronRight,
@@ -50,6 +49,7 @@ import {
   type AnalyticsPeriod,
   type AnalyticsFocus,
 } from "@/components/admin/DynamicInfographicReport";
+import { subscribeRealtimeSync } from "@/lib/realtime-broadcast";
 
 interface OverviewTabProps {
   lang: Language;
@@ -63,8 +63,9 @@ export function OverviewTab({
 }: OverviewTabProps) {
   const isKr = lang === "KR";
 
-  // 1. 일자 컨트롤러 상태 (기본: 오늘 2026-10-09)
-  const [selectedDate, setSelectedDate] = useState<string>("2026-10-09");
+  // 1. 일자 컨트롤러 상태 (기본: 오늘 날짜)
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // 2. 실시간 검색 필터 (동호수 또는 승객명)
@@ -118,6 +119,26 @@ export function OverviewTab({
 
   useEffect(() => {
     loadData(selectedDate);
+
+    // 실시간 이벤트 리스너 (기사 운행 보고, 승차 토글, 예약 변동 시 즉시 갱신)
+    const unsubscribe = subscribeRealtimeSync((payload) => {
+      if (
+        payload.type === "TRIP_STATUS_UPDATED" ||
+        payload.type === "BOARDING_STATUS_CHANGED" ||
+        payload.type === "RESERVATION_MUTATED"
+      ) {
+        loadData(selectedDate);
+      }
+    });
+
+    const pollTimer = setInterval(() => {
+      loadData(selectedDate);
+    }, 5000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(pollTimer);
+    };
   }, [selectedDate]);
 
   useEffect(() => {
@@ -474,38 +495,6 @@ export function OverviewTab({
             </div>
           </div>
 
-          {/* 미납 요금 모니터 ➔ 클릭 시 [탭 3 수납 장부]로 이동 */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab("customers")}
-            className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-all squishy-btn cursor-pointer group text-left"
-            title="고객 관리 및 수납 장부로 이동"
-          >
-            <div className="h-7 w-7 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black group-hover:scale-105 transition-transform">
-              <CreditCard className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                <span>{isKr ? "미납 요금 모니터" : "未结账款监控"}</span>
-                <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div className="text-xs font-black">
-                {isKr ? (
-                  <>
-                    미납 요금{" "}
-                    <span className="text-rose-600 dark:text-rose-400 font-extrabold font-mono">
-                      ₩{new Intl.NumberFormat("ko-KR").format(data?.kpi.unpaidAmount || 45000)}
-                    </span>{" "}
-                    <span className="text-[11px] text-amber-700 dark:text-amber-400 font-bold">
-                      ({data?.kpi.unpaidCount || 9}건 대기)
-                    </span>
-                  </>
-                ) : (
-                  <>未结 ₩45,000 (9笔)</>
-                )}
-              </div>
-            </div>
-          </button>
         </div>
       </section>
 
@@ -735,7 +724,6 @@ export function OverviewTab({
                                   <th className="py-2.5 px-3">승차 위치 (동수)</th>
                                   <th className="py-2.5 px-3">하차 희망 위치</th>
                                   <th className="py-2.5 px-3 text-center">승차 체크</th>
-                                  <th className="py-2.5 px-3 text-center">수납</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-semibold text-slate-800 dark:text-slate-200">
@@ -788,17 +776,6 @@ export function OverviewTab({
                                         ) : (
                                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                                             ⏳ 탑승 대기
-                                          </span>
-                                        )}
-                                      </td>
-                                      <td className="py-3 px-3 text-center">
-                                        {p.paymentStatus === "paid" ? (
-                                          <span className="text-[10px] font-bold text-slate-500">
-                                            수납완료
-                                          </span>
-                                        ) : (
-                                          <span className="text-[10px] font-black text-rose-600 dark:text-rose-400">
-                                            미납
                                           </span>
                                         )}
                                       </td>

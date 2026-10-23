@@ -38,7 +38,7 @@ function AdminLoginForm() {
     { label: "1. 개발자 (시스템 총괄)", id: "admin_dev", pw: "admin7788!", role: "Super Admin" },
     { label: "2. 관리과장 (총괄 관리)", id: "admin_mgr", pw: "arden2026!", role: "General Manager" },
     { label: "3. 보좌관 1 (운행·예약)", id: "admin_asst1", pw: "asst1111!", role: "Assistant 1" },
-    { label: "4. 보좌관 2 (수납·현장)", id: "admin_asst2", pw: "asst2222!", role: "Assistant 2" },
+    { label: "4. 보좌관 2 (현장 지원)", id: "admin_asst2", pw: "asst2222!", role: "Assistant 2" },
   ];
 
   const handleSubmit = (e: React.FormEvent) => {

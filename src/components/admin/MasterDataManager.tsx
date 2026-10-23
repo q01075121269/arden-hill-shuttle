@@ -31,6 +31,7 @@ import {
   type DriverMasterItem,
   type AuditLogItem,
 } from "@/app/actions/admin-master";
+import { broadcastRealtimeSync } from "@/lib/realtime-broadcast";
 
 interface MasterDataManagerProps {
   lang: Language;
@@ -165,6 +166,7 @@ export function MasterDataManager({ lang }: MasterDataManagerProps) {
 
       if (res.success) {
         setPolicy(res.data);
+        broadcastRealtimeSync("MASTER_DATA_CHANGED", "admin");
         setFeedback({
           type: "success",
           text: isKr ? "기본 운영 정책이 성공적으로 저장 및 즉시 반영되었습니다." : "运营政策已更新并实时生效。",
@@ -222,6 +224,7 @@ export function MasterDataManager({ lang }: MasterDataManagerProps) {
       if (res.success) {
         setVehicles(res.data.vehicles);
         setIsVehicleModalOpen(false);
+        broadcastRealtimeSync("MASTER_DATA_CHANGED", "admin");
         setFeedback({
           type: "success",
           text: isKr ? "차량 정보가 성공적으로 저장되었습니다." : "车辆信息已成功保存。",
@@ -322,6 +325,7 @@ export function MasterDataManager({ lang }: MasterDataManagerProps) {
         const res = await deleteVehicleAction(deleteTarget.id);
         if (res.success) {
           setVehicles(res.data.vehicles);
+          broadcastRealtimeSync("MASTER_DATA_CHANGED", "admin");
           setFeedback({
             type: "success",
             text: isKr ? "차량이 비활성화(소프트 딜리트) 및 감사로그 기록 완료되었습니다." : "车辆已停用并记录审计日志。",
@@ -333,6 +337,7 @@ export function MasterDataManager({ lang }: MasterDataManagerProps) {
         const res = await deleteDriverAction(deleteTarget.id);
         if (res.success) {
           setDrivers(res.data.drivers);
+          broadcastRealtimeSync("MASTER_DATA_CHANGED", "admin");
           setFeedback({
             type: "success",
             text: isKr ? "기사 계정이 비활성화(소프트 딜리트) 및 감사로그 기록 완료되었습니다." : "司机账号已停用并记录审计日志。",

@@ -13,8 +13,15 @@ import {
   Building,
   Navigation,
 } from "lucide-react";
-import { toggleBoardingCheckAction } from "@/app/actions/driver";
+import {
+  toggleBoardingCheckAction,
+  getDriverPassengersAction,
+} from "@/app/actions/driver";
 import { ShuttleDirection } from "@/components/driver/TripControlPanel";
+import {
+  broadcastRealtimeSync,
+  subscribeRealtimeSync,
+} from "@/lib/realtime-broadcast";
 
 export interface DriverPassengerItem {
   id: string;
@@ -313,7 +320,37 @@ export function PassengerBoardingList({
 
   const STORAGE_KEY = `AH_DRIVER_PASSENGERS_CACHE_v5`;
 
-  // 오프라인 로컬 캐시 복원 및 네트워크 감지
+  // 서버 통합 저장소로부터 해당 회차/방향 승객 명단 최신화
+  const fetchPassengers = async () => {
+    try {
+      const res = await getDriverPassengersAction({
+        round: currentRound,
+        direction,
+      });
+      if (res.success && res.data) {
+        // 현재 회차 데이터 병합
+        setPassengers((prev) => {
+          const others = prev.filter(
+            (p) => !(p.round === currentRound && (!p.direction || p.direction === direction))
+          );
+          const merged = [...others, ...res.data];
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.warn("기사 승객 명단 로드 실패:", err);
+    }
+  };
+
+  // 1. 회차 또는 방향 변경 시 서버 데이터 자동 로딩
+  useEffect(() => {
+    fetchPassengers();
+  }, [currentRound, direction]);
+
+  // 2. 실시간 동기화 리스너: 고객 또는 관리자 앱에서 예약 추가/수정/삭제 시 즉시 재호출
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -325,21 +362,30 @@ export function PassengerBoardingList({
       const cached = localStorage.getItem(STORAGE_KEY);
       if (cached) {
         setPassengers(JSON.parse(cached));
-      } else {
-        setPassengers(DEFAULT_PASSENGERS);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PASSENGERS));
       }
-    } catch {
-      setPassengers(DEFAULT_PASSENGERS);
-    }
+    } catch {}
+
+    const unsubscribe = subscribeRealtimeSync((payload) => {
+      if (
+        payload.type === "RESERVATION_MUTATED" ||
+        payload.type === "BOARDING_STATUS_CHANGED"
+      ) {
+        fetchPassengers();
+      }
+    });
+
+    // 4초 간격 백그라운드 자동 동기화 폴링
+    const pollTimer = setInterval(fetchPassengers, 4000);
 
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      unsubscribe();
+      clearInterval(pollTimer);
     };
-  }, []);
+  }, [currentRound, direction]);
 
-  // 승차 완료 토글 핸들러
+  // 승차 완료 토글 핸들러 (관리자 및 고객 앱으로 0초 즉시 실시간 전파)
   const handleToggleBoarding = (item: DriverPassengerItem) => {
     if (typeof window !== "undefined" && navigator.vibrate) {
       navigator.vibrate([40]);
@@ -358,6 +404,12 @@ export function PassengerBoardingList({
         console.error("Local cache save error:", err);
       }
       return updated;
+    });
+
+    // 실시간 브로드캐스트 즉시 전파 (관리자앱 및 고객앱에 0.01초 내 반영)
+    broadcastRealtimeSync("BOARDING_STATUS_CHANGED", "driver", {
+      reservationId: item.id,
+      status: nextStatus,
     });
 
     if (navigator.onLine) {

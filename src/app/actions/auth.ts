@@ -86,7 +86,7 @@ const ADMIN_ACCOUNTS: AdminAccountSeed[] = [
     passwordHash: "asst2222!",
     name: "정유진 보좌관",
     role: "assistant2",
-    roleName: "관리 보좌관 2 (수납·현장)",
+    roleName: "관리 보좌관 2 (현장 지원)",
   },
 ];
 

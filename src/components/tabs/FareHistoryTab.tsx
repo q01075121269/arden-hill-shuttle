@@ -2,12 +2,13 @@
 
 import React, { useState, useMemo } from "react";
 import {
-  CreditCard,
-  Building2,
   Calendar,
   Filter,
   RotateCcw,
-  Search,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  FileText,
 } from "lucide-react";
 import { Language, Reservation } from "@/types";
 import { I18N } from "@/lib/constants";
@@ -83,74 +84,18 @@ export function FareHistoryTab({ lang, reservations }: FareHistoryTabProps) {
     });
   }, [reservations, startDate, endDate]);
 
-  // 필터된 기간 기준 총 미납 금액 및 완납 금액 계산
-  const unpaidTotal = useMemo(() => {
-    return filteredReservations
-      .filter((r) => r.paymentStatus === "unpaid" && r.boardingStatus !== "cancelled")
-      .reduce((sum, r) => sum + r.fareAmount, 0);
-  }, [filteredReservations]);
-
-  const paidTotal = useMemo(() => {
-    return filteredReservations
-      .filter((r) => r.paymentStatus === "paid")
-      .reduce((sum, r) => sum + r.fareAmount, 0);
-  }, [filteredReservations]);
-
-  const currencyUnit = isKr ? "원" : "韩元";
-
   return (
     <div className="space-y-4 w-full break-keep">
-      {/* 1. 요금 정책 안내 카드 (2분할 컴팩트) */}
-      <div className="grid grid-cols-2 gap-2 w-full">
-        {/* 입주민 우대 요금 카드 */}
-        <div className="p-4 rounded-3xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
-              <Building2 className="h-3.5 w-3.5" />
-              <span>{isKr ? "입주민" : "业主"}</span>
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white whitespace-nowrap">
-              {isKr ? "전액 무료" : "全免"}
-            </span>
-          </div>
-          <div className="text-lg font-bold text-emerald-900 dark:text-emerald-200 tracking-tight tabular-nums">
-            0{currencyUnit}
-          </div>
-          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-normal leading-tight">
-            {isKr ? "동/호수 확인 시 무료" : "确认栋/房号免费"}
-          </p>
-        </div>
-
-        {/* 투숙객 / 일반 방문객 요금 카드 */}
-        <div className="p-4 rounded-3xl bg-white dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1">
-              <CreditCard className="h-3.5 w-3.5 text-slate-500" />
-              <span>{isKr ? "투숙객" : "住客"}</span>
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-              {isKr ? "편도 기준" : "单程"}
-            </span>
-          </div>
-          <div className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums">
-            5,000{currencyUnit}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-normal leading-tight">
-            {isKr ? "성인 1인 편도 기준" : "成人单程/人"}
-          </p>
-        </div>
-      </div>
-
       {/* 
         ========================================================================
-        2. 기간 검색 및 퀵 필터 바 (모바일 최적화)
+        1. 기간 검색 및 퀵 필터 바 (모바일 최적화)
         ========================================================================
       */}
       <div className="p-4 rounded-3xl bg-white dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3 w-full">
         <div className="flex items-center justify-between">
           <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
             <Filter className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span>{isKr ? "기간별 요금 검색" : "按期间查询费用"}</span>
+            <span>{isKr ? "기간별 이용 내역 검색" : "按期间查询乘车记录"}</span>
           </span>
           <button
             type="button"
@@ -228,35 +173,16 @@ export function FareHistoryTab({ lang, reservations }: FareHistoryTabProps) {
         </div>
       </div>
 
-      {/* 3. 수납 요약 카드 (미수금 vs 완납금) */}
-      <div className="p-4 rounded-3xl bg-white dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-xs w-full">
-        <div>
-          <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            {isKr ? "미납 금액 (확인 대기)" : "待收金额 (未结算)"}
-          </div>
-          <div className="text-xl font-bold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
-            {unpaidTotal.toLocaleString()}{currencyUnit}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            {isKr ? "완납 처리 합계" : "已付金额 (已核销)"}
-          </div>
-          <div className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
-            {paidTotal.toLocaleString()}{currencyUnit}
-          </div>
-        </div>
-      </div>
-
       {/* 
         ========================================================================
-        4. 모바일 통장 내역 형태의 탑승 내역 리스트 (테이블 가로 넘침 완벽 제거)
+        2. 모바일 탑승 내역 리스트
         ========================================================================
       */}
       <div className="rounded-3xl bg-white dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3 w-full">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {isKr ? "탑승 및 정산 내역" : "乘车与结算明细"}
+          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+            <FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <span>{isKr ? "탑승 이용 내역" : "乘车明细"}</span>
           </h4>
           <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
             {isKr ? `총 ${filteredReservations.length}건` : `共 ${filteredReservations.length}条`}
@@ -277,8 +203,8 @@ export function FareHistoryTab({ lang, reservations }: FareHistoryTabProps) {
         ) : (
           <div className="space-y-2.5 w-full">
             {filteredReservations.map((res) => {
-              const isPaid = res.paymentStatus === "paid";
               const isCancelled = res.boardingStatus === "cancelled";
+              const isBoarded = res.boardingStatus === "boarding_completed";
 
               return (
                 <div
@@ -300,25 +226,33 @@ export function FareHistoryTab({ lang, reservations }: FareHistoryTabProps) {
                     </div>
                   </div>
 
-                  {/* 우측: 요금 및 결제 상태 뱃지 */}
+                  {/* 우측: 탑승 상태 뱃지 */}
                   <div className="text-right shrink-0">
-                    <div className="font-bold text-sm sm:text-base tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
-                      {res.fareAmount.toLocaleString()}{currencyUnit}
-                    </div>
                     <span
-                      className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap mt-0.5 ${
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
                         isCancelled
-                          ? "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/50"
-                          : isPaid
-                          ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/50"
-                          : "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/50"
+                          ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/60"
+                          : isBoarded
+                          ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60"
+                          : "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/60"
                       }`}
                     >
-                      {isCancelled
-                        ? (isKr ? "취소 완료" : "已取消")
-                        : isPaid
-                        ? t.fareAndHistory.statusPaid
-                        : t.fareAndHistory.statusUnpaid}
+                      {isCancelled ? (
+                        <>
+                          <XCircle className="h-3 w-3" />
+                          <span>{isKr ? "취소 완료" : "已取消"}</span>
+                        </>
+                      ) : isBoarded ? (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{isKr ? "탑승 완료" : "已乘车"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3 w-3" />
+                          <span>{isKr ? "예약 확정" : "已预约"}</span>
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>

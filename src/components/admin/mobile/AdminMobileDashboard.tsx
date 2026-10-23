@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Bus,
   Users,
-  CreditCard,
   Car,
   Phone,
   PhoneCall,
@@ -75,19 +74,13 @@ import {
   type ResidentInput,
 } from "@/app/actions/admin-customers";
 import {
-  getSettlementLedgerAction,
-  markAsPaidAction,
-  type SettlementLedgerItem,
-  type SettlementKPIData,
-} from "@/app/actions/admin-settlement";
-import {
   getAdminMasterData,
   upsertVehicleAction,
   type VehicleMasterItem,
   type DriverMasterItem,
 } from "@/app/actions/admin-master";
 
-export type MobileTab = "operations" | "tower" | "residents" | "settlement" | "fleet";
+export type MobileTab = "operations" | "tower" | "residents" | "fleet";
 
 export function AdminMobileDashboard() {
   const [lang, setLang] = useState<Language>("KR");
@@ -246,9 +239,7 @@ export function AdminMobileDashboard() {
   const [residentSubTab, setResidentSubTab] = useState<"approved" | "pending">("approved");
   const [pendingResidents, setPendingResidents] = useState<ResidentAccount[]>([]);
 
-  // 3. [수납] 상태
-  const [settlementList, setSettlementList] = useState<SettlementLedgerItem[]>([]);
-  const [settlementKpi, setSettlementKpi] = useState<SettlementKPIData | null>(null);
+
 
   // 4. [기사·차량] 상태
   const [vehicles, setVehicles] = useState<VehicleMasterItem[]>([]);
@@ -296,14 +287,6 @@ export function AdminMobileDashboard() {
     }
   };
 
-  const loadSettlement = async () => {
-    const res = await getSettlementLedgerAction({ paymentStatus: "unpaid" });
-    if (res.success && res.data) {
-      setSettlementList(res.data.records);
-      setSettlementKpi(res.data.kpi);
-    }
-  };
-
   const loadFleet = async () => {
     const res = await getAdminMasterData();
     if (res.success && res.data) {
@@ -329,7 +312,6 @@ export function AdminMobileDashboard() {
       loadResidents(residentSearchQuery);
       loadAuthAndPending();
     }
-    if (activeTab === "settlement") loadSettlement();
     if (activeTab === "fleet") loadFleet();
   }, [activeTab]);
 
@@ -421,16 +403,7 @@ export function AdminMobileDashboard() {
     });
   };
 
-  // 완납 즉시 처리
-  const handleSettlePayment = (recordId: string, name: string) => {
-    if (!window.confirm(`${name} 님의 미납 건을 완납(PAID) 처리하시겠습니까?`)) return;
-    startTransition(async () => {
-      const res = await markAsPaidAction(recordId);
-      if (res.success) {
-        await loadSettlement();
-      }
-    });
-  };
+
 
   // 차량 상태 원터치 토글
   const handleToggleVehicleStatus = (vehicle: VehicleMasterItem) => {
@@ -1341,79 +1314,6 @@ export function AdminMobileDashboard() {
       </div>
     )}
 
-        {/* =======================================================================
-            [탭 3] 수납 (모바일 간편 정산 장부)
-        ======================================================================= */}
-        {activeTab === "settlement" && (
-          <div className="space-y-3">
-            {/* 상단 미납액 요약 카드 */}
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 space-y-1">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                현재 총 미납액 (수납 대기)
-              </div>
-              <div className="flex items-baseline justify-between">
-                <div className="text-2xl font-black tabular-nums">
-                  ₩{new Intl.NumberFormat("ko-KR").format(settlementKpi?.totalUnpaidAmount || 45000)}
-                </div>
-                <div className="text-xs font-bold">
-                  총 {settlementList.length}건 미납 대기
-                </div>
-              </div>
-            </div>
-
-            {/* 미납자 리스트 */}
-            <div className="space-y-2">
-              {settlementList.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 font-bold bg-white dark:bg-[#151D2A] rounded-2xl border border-slate-200 dark:border-slate-800">
-                  미납 내역이 없습니다. (모두 완납되었습니다)
-                </div>
-              ) : (
-                settlementList.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3 bg-white dark:bg-[#151D2A] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                            {item.building}
-                          </span>
-                          <span className="font-black text-sm text-slate-900 dark:text-slate-100">
-                            {item.passengerName}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {item.date} · {item.time} ({item.route})
-                        </div>
-                        <div className="text-sm font-black text-rose-600 dark:text-rose-400 font-mono mt-1">
-                          ₩{new Intl.NumberFormat("ko-KR").format(item.fareAmount)}
-                        </div>
-                      </div>
-
-                      {/* 대형 완납 처리 버튼 */}
-                      <button
-                        type="button"
-                        onClick={() => handleSettlePayment(item.id, item.passengerName)}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 squishy-btn shadow-xs"
-                      >
-                        <Check className="h-4 w-4" />
-                        <span>완납 처리</span>
-                      </button>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-                      <span>연락처: {item.phone}</span>
-                      <a href={`tel:${item.phone}`} className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
-                        <Phone className="h-3 w-3" /> 통화
-                      </a>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
 
         {/* =======================================================================
             [탭 4] 기사·차량 (현장 인력/차량 통제)
@@ -1544,24 +1444,10 @@ export function AdminMobileDashboard() {
               ? "text-emerald-600 dark:text-emerald-400 font-black"
               : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold"
           }`}
-          title="입주민"
+          title="고객관리"
         >
           <Users className="h-4.5 w-4.5 shrink-0" />
-          <span className="text-[10px] truncate max-w-full">입주민</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("settlement")}
-          className={`flex-1 min-w-0 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors ${
-            activeTab === "settlement"
-              ? "text-emerald-600 dark:text-emerald-400 font-black"
-              : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold"
-          }`}
-          title="수납"
-        >
-          <CreditCard className="h-4.5 w-4.5 shrink-0" />
-          <span className="text-[10px] truncate max-w-full">수납</span>
+          <span className="text-[10px] truncate max-w-full">고객관리</span>
         </button>
 
         <button

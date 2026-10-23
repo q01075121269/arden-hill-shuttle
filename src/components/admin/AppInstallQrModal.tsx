@@ -250,6 +250,22 @@ export function AppInstallQrModal({ isOpen, onClose, lang = "KR" }: AppInstallQr
                   )}
                 </div>
 
+                {/* 스마트폰 홈 화면에 설치되는 실제 앱 아이콘 시각적 미리보기 */}
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-3">
+                  <div className="h-12 w-12 rounded-xl p-1 bg-white dark:bg-slate-900 border border-emerald-400 shadow-sm flex items-center justify-center shrink-0">
+                    <img src="/images/logo-symbol.png" alt="아덴힐 앱 아이콘" className="h-full w-full object-contain" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="font-black text-xs text-slate-900 dark:text-white flex items-center gap-1">
+                      <span>아덴힐 셔틀</span>
+                      <span className="text-[10px] px-1 py-0.2 bg-emerald-100 text-emerald-800 rounded font-bold">홈 화면 앱</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                      스캔 시 스마트폰 바탕화면에 생성되는 실제 아이콘
+                    </div>
+                  </div>
+                </div>
+
                 {/* 간편 설치 안내 가이드 */}
                 <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-900 dark:text-emerald-200 text-xs font-bold text-left space-y-1">
                   <div className="flex items-center gap-1.5 font-black text-emerald-800 dark:text-emerald-300">
@@ -355,6 +371,22 @@ export function AppInstallQrModal({ isOpen, onClose, lang = "KR" }: AppInstallQr
                       QR코드 생성 중...
                     </div>
                   )}
+                </div>
+
+                {/* 스마트폰 홈 화면에 설치되는 실제 기사용 앱 아이콘 시각적 미리보기 */}
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-3">
+                  <div className="h-12 w-12 rounded-xl p-1 bg-white dark:bg-slate-900 border border-sky-400 shadow-sm flex items-center justify-center shrink-0">
+                    <img src="/images/logo-symbol.png" alt="아덴힐 기사용 앱 아이콘" className="h-full w-full object-contain" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="font-black text-xs text-slate-900 dark:text-white flex items-center gap-1">
+                      <span>아덴힐 드라이버</span>
+                      <span className="text-[10px] px-1 py-0.2 bg-sky-100 text-sky-800 rounded font-bold">기사용 앱</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                      스캔 시 기사용 스마트폰 바탕화면에 생성되는 실제 아이콘
+                    </div>
+                  </div>
                 </div>
 
                 {/* 기사 전용 안내 가이드 */}

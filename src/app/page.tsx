@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Notice, Reservation } from "@/types";
 import { ShuttleApp } from "@/components/ShuttleApp";
+import { getCustomerReservations } from "@/lib/unified-store";
 
 // 초기 시뮬레이션 공지사항 데이터 (한국어 / 중국어)
 const INITIAL_NOTICE: Notice = {
@@ -17,48 +18,15 @@ const INITIAL_NOTICE: Notice = {
   createdAt: new Date().toISOString(),
 };
 
-// 초기 시뮬레이션 예약 목록 (테스트 및 확인용)
-const INITIAL_RESERVATIONS: Reservation[] = [
-  {
-    id: "RSV-AH2026101",
-    passengerName: "이정우 (입주민)",
-    phone: "010-9876-5432",
-    pickupLocation: "아덴힐 112동 앞",
-    dropoffLocation: "제주국제공항 3층 5번 게이트",
-    departureDate: "2026-10-10",
-    departureTime: "08:10",
-    passengerCount: 2,
-    vehicleType: "carnival",
-    vehicleNumber: "제주 70가 1142",
-    fareAmount: 0,
-    paymentStatus: "paid",
-    boardingStatus: "pending",
-    createdAt: "2026-10-09T08:00:00Z",
-  },
-  {
-    id: "RSV-AH2026102",
-    passengerName: "Wang Wei (王伟)",
-    phone: "010-5544-3322",
-    pickupLocation: "제주국제공항 3층 5번 게이트",
-    dropoffLocation: "커뮤니티 센터 / 관리사무실",
-    departureDate: "2026-10-10",
-    departureTime: "13:30",
-    passengerCount: 8,
-    vehicleType: "county",
-    vehicleNumber: "제주 72바 5501",
-    fareAmount: 40000,
-    paymentStatus: "unpaid",
-    boardingStatus: "pending",
-    createdAt: "2026-10-09T08:15:00Z",
-  },
-];
-
 export default function Page() {
+  // 통합 실시간 저장소에서 당일 예약 목록 불러오기
+  const initialReservations: Reservation[] = getCustomerReservations();
+
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#111318]" />}>
       <ShuttleApp
         initialNotice={INITIAL_NOTICE}
-        initialReservations={INITIAL_RESERVATIONS}
+        initialReservations={initialReservations}
       />
     </Suspense>
   );

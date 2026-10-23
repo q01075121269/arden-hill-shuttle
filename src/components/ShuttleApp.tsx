@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Language, Notice, Reservation } from "@/types";
 import { Header } from "@/components/Header";
@@ -14,6 +14,11 @@ import { FareHistoryTab } from "@/components/tabs/FareHistoryTab";
 import { useMobileBackHandler } from "@/hooks/useMobileBackHandler";
 import { PassengerFeedbackModal } from "@/components/passenger/PassengerFeedbackModal";
 import { InstallAppButton } from "@/components/common/InstallAppButton";
+import {
+  broadcastRealtimeSync,
+  subscribeRealtimeSync,
+} from "@/lib/realtime-broadcast";
+import { getReservationsAction } from "@/app/actions/reservation";
 
 interface ShuttleAppProps {
   initialNotice: Notice;
@@ -35,6 +40,38 @@ export function ShuttleApp({
   const [isNoticeOpen, setIsNoticeOpen] = useState(initialModal === "notice");
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [reservations, setReservations] = useState<Reservation[]>(initialReservations);
+
+  // 실시간 최신 예약 목록 갱신
+  const reloadReservations = useCallback(async () => {
+    try {
+      const res = await getReservationsAction();
+      if (res.success && res.data) {
+        setReservations(res.data);
+      }
+    } catch (err) {
+      console.warn("Failed to reload reservations:", err);
+    }
+  }, []);
+
+  // [실시간 호환 엔진] 다른 화면(관리자/기사)의 데이터 변경 감지 리스너
+  useEffect(() => {
+    const unsubscribe = subscribeRealtimeSync((payload) => {
+      if (
+        payload.type === "RESERVATION_MUTATED" ||
+        payload.type === "BOARDING_STATUS_CHANGED"
+      ) {
+        reloadReservations();
+      }
+    });
+
+    // 5초 간격 백그라운드 자동 동기화 폴링 (크로스 브라우저/모바일 호환)
+    const interval = setInterval(reloadReservations, 5000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(interval);
+    };
+  }, [reloadReservations]);
 
   // 1. 탭 전환 시 URL 쿼리 및 히스토리 스택 동기화
   const handleTabChange = useCallback((newTab: TabType) => {
@@ -78,7 +115,6 @@ export function ShuttleApp({
   }, []);
 
   // 4. 전 모듈 공통 모바일 뒤로 가기 제어 훅 바인딩
-  // [실시간 위치/요금 검색 ➔ 운행 시간표 복귀] ➔ [운행 시간표에서 뒤로 가기 시 종료 확인 모달 표출]
   const { isExitModalOpen, closeExitModal, confirmExit } = useMobileBackHandler({
     isHome: activeTab === "schedule",
     hasOpenModal: isNoticeOpen,
@@ -86,28 +122,31 @@ export function ShuttleApp({
     onGoHome: () => handleTabChange("schedule"),
   });
 
-  // 예약 추가 핸들러
+  // 예약 추가 핸들러 (실시간 브로드캐스트 전파)
   const handleReservationAdded = (newRes: Reservation) => {
     setReservations((prev) => [newRes, ...prev]);
+    broadcastRealtimeSync("RESERVATION_MUTATED", "customer", newRes);
   };
 
-  // 예약 수정 핸들러
+  // 예약 수정 핸들러 (실시간 브로드캐스트 전파)
   const handleReservationUpdated = (updatedRes: Reservation) => {
     setReservations((prev) =>
       prev.map((r) => (r.id === updatedRes.id ? updatedRes : r))
     );
+    broadcastRealtimeSync("RESERVATION_MUTATED", "customer", updatedRes);
   };
 
-  // 예약 취소 핸들러
+  // 예약 취소 핸들러 (실시간 브로드캐스트 전파)
   const handleReservationCancelled = (id: string) => {
     setReservations((prev) =>
       prev.map((r) => (r.id === id ? { ...r, boardingStatus: "cancelled" } : r))
     );
+    broadcastRealtimeSync("RESERVATION_MUTATED", "customer", { id, status: "cancelled" });
   };
 
   return (
     <div className="w-full max-w-full overflow-x-hidden box-border min-h-screen bg-slate-50 dark:bg-[#111318] flex flex-col transition-colors">
-      {/* 1. 상단 헤더: 관리자 링크 완전 배제, 다크/라이트 모드, KR|CN 토글, 로고 클릭 시 홈 리셋 */}
+      {/* 1. 상단 헤더: 다크/라이트 모드, KR|CN 토글, 로고 클릭 시 홈 리셋 */}
       <Header
         currentLang={lang}
         onLanguageChange={setLang}
@@ -115,14 +154,14 @@ export function ShuttleApp({
         onLogoClick={handleResetHome}
       />
 
-      {/* 2. 대형 터치 메인 네비게이션 (모바일 3등분 그리드, 말줄임표 박멸) */}
+      {/* 2. 대형 터치 메인 네비게이션 */}
       <MainNavigation
         activeTab={activeTab}
         onTabChange={handleTabChange}
         lang={lang}
       />
 
-      {/* 3. 메인 콘텐츠 뷰 영역 (모바일 중앙 정렬 컨테이너: max-w-md mx-auto w-full px-4 py-3) */}
+      {/* 3. 메인 콘텐츠 뷰 영역 */}
       <main className="flex-1 max-w-md w-full mx-auto px-4 py-3 pb-24 box-border">
         {activeTab === "schedule" && (
           <ReservationTab
